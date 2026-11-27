@@ -346,17 +346,19 @@ function showCard() {
   dom.cardMeaning.style.display = 'block';
 }
 
-let quizTimeoutId = null;
+let isWaitingForNext = false;
 
 function handleAnswer() {
   // Previene múltiples envíos simultáneos
-  if (quizTimeoutId !== null) {
+  if (isWaitingForNext) {
     advanceToNextCard();
     return;
   }
 
   const current = state.deck[state.currentIndex];
   const input = dom.answerInput.value.trim().toLowerCase();
+
+  if (!input) return;
   
   const targetReading = current.reading.trim().toLowerCase();
   const targetRomaji = (current.romaji || '').trim().toLowerCase();
@@ -376,19 +378,19 @@ function handleAnswer() {
   updateScoreUI();
 
   // Transición automática tras 1200ms
-  quizTimeoutId = setTimeout(() => {
-    advanceToNextCard();
-  }, 1200);
+ isWaitingForNext = true;
 }
 
 // Avanza a la siguiente tarjeta y limpia timeouts 
 function advanceToNextCard() {
-  if (quizTimeoutId !== null) {
-    clearTimeout(quizTimeoutId);
-    quizTimeoutId = null;
-  }
+  isWaitingForNext = false;
+  dom.answerInput.value = '';
+  dom.feedback.textContent = '';
+  dom.feedback.className = 'feedback';
+  
   state.currentIndex = (state.currentIndex + 1) % state.deck.length;
   showCard();
+  dom.answerInput.focus();
 }
 
 
@@ -410,14 +412,27 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+document.addEventListener('keydown', (e) => {
+  if (!isWaitingForNext) return;
+
+  // Ignore modifier keys alone (Shift, Ctrl, Alt, Meta)
+  if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+
+  // Prevent the key from typing a stray character into the cleared input box
+  e.preventDefault();
+  advanceToNextCard();
+});
+
 function updateScoreUI() {
   dom.scoreCorrect.textContent = `✓ ${state.score.correct}`;
   dom.scoreIncorrect.textContent = `✗ ${state.score.incorrect}`;
 }
 
 // Conversor Romaji -> Kana
-function convertRomajiToKana(input, targetSystem = 'hiragana') {
+function convertRomajiToKana(input, targetSystem = 'hiragana', deck = 'standard') {
   const isKatakana = targetSystem === 'katakana';
+  const normalizeDeck = String(deck || '').toLowerCase();
+  const usesSpecialKatakana = isKatakana && (normalizeDeck === 'extended' || normalizeDeck.includes('word'))
 
   const map = {
     // Dipthongs & Combination Sounds
@@ -457,23 +472,44 @@ function convertRomajiToKana(input, targetSystem = 'hiragana') {
     '-': 'ー'
   };
 
+  if (isKatakana) {
+    Object.assign(map, {
+      va: 'ヴァ', vi: 'ヴィ', vu: 'ヴ', ve: 'ヴェ', vo: 'ヴォ',
+      vya: 'ヴャ', vyu: 'ヴュ', vyo: 'ヴョ',
+      fa: 'ファ', fi: 'フィ', fe: 'フェ', fo: 'フォ', fyu: 'フュ',
+      tsa: 'ツァ', tsi: 'ツィ', tse: 'ツェ', tso: 'ツォ',
+      wi: 'ウィ', we: 'ウェ',
+      dyu: 'デュ',
+      she: 'シェ', je: 'ジェ', che: 'チェ', ye: 'イェ',
+      // IME alternatives that never collide with standard kana
+      thi: 'ティ', dhi: 'ディ', twu: 'トゥ', dwu: 'ドゥ', who: 'ウォ'
+    });
+  }
+
+  if (usesSpecialKatakana) {
+    Object.assign(map, {
+      wo: 'ウォ',
+      ti: 'ティ',
+      tu: 'トゥ',
+      tyu: 'テュ',
+      di: 'ディ',
+      du: 'ドゥ'
+    });
+  }
+
   let str = input.toLowerCase();
   const sokuon = isKatakana ? 'ッ' : 'っ';
   const singleN = isKatakana ? 'ン' : 'ん';
   
-  // 1. Consonantes dobles -> Sokuon (っ / ッ)
   str = str.replace(/([bcdfghjklmpqrstvwxyz])\1/g, sokuon + '$1');
 
-  // 2. Doble 'nn' o 'n'' -> ん / ン explícito
   str = str.replace(/nn/g, singleN).replace(/n'/g, singleN);
 
-  // 3. Mapeo de combinaciones y sílabas Kana
   const keys = Object.keys(map).sort((a, b) => b.length - a.length);
   keys.forEach(k => {
     str = str.replaceAll(k, map[k]);
   });
 
-  // 4. Convierte 'n' seguida de consonante que NO sea 'y' (ej. nk -> んk)
   str = str.replace(/n(?=[bcdfghjklmnpqrstvwxz])/g, singleN);
 
   return str;
@@ -483,7 +519,7 @@ dom.answerInput.addEventListener('input', (e) => {
   const currentCard = state.deck[state.currentIndex];
   const system = currentCard ? currentCard.system : 'hiragana';
   const targetSystem = system === 'katakana' ? 'katakana' : 'hiragana';
-  e.target.value = convertRomajiToKana(e.target.value, targetSystem);
+  e.target.value = convertRomajiToKana(e.target.value, targetSystem, state.deck[state.currentIndex].deck);
 });
 
 document.addEventListener('DOMContentLoaded', init);
