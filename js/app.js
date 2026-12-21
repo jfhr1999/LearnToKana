@@ -297,6 +297,7 @@ function setupEventListeners() {
 }
 
 function switchView(viewName) {
+  isWaitingForNext = false;
   Object.keys(views).forEach(v => views[v].classList.remove('active'));
   views[viewName].classList.add('active');
 }
@@ -363,7 +364,7 @@ function handleAnswer() {
   const targetReading = current.reading.trim().toLowerCase();
   const targetRomaji = (current.romaji || '').trim().toLowerCase();
 
-  const isCorrect = input === targetReading || (targetRomaji && input === targetRomaji);
+  const isCorrect = targetReading.includes(input) || (targetRomaji && targetRomaji.includes(input));
 
   if (isCorrect) {
     state.score.correct++;
@@ -377,7 +378,6 @@ function handleAnswer() {
 
   updateScoreUI();
 
-  // Transición automática tras 1200ms
  isWaitingForNext = true;
 }
 
@@ -405,7 +405,7 @@ document.addEventListener('keydown', (e) => {
   // Teclado durante la vista de Quiz
   if (views.quiz.classList.contains('active')) {
     // Si la retroalimentación está visible y el usuario presiona Enter o Espacio, avanza de inmediato
-    if (quizTimeoutId !== null && (e.key === 'Enter' || e.key === ' ')) {
+    if (isWaitingForNext && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       advanceToNextCard();
     }
