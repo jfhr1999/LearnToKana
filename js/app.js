@@ -364,7 +364,18 @@ function handleAnswer() {
   const targetReading = current.reading.trim().toLowerCase();
   const targetRomaji = (current.romaji || '').trim().toLowerCase();
 
-  const isCorrect = targetReading.includes(input) || (targetRomaji && targetRomaji.includes(input));
+  let isCorrect = false;
+
+  if(state.kanjiCategory.includes('grade') || state.kanjiCategory.includes('number')) {
+    if(targetReading.includes(input) || (targetRomaji && targetRomaji.includes(input))) {
+      isCorrect = true;
+    }
+  }
+  else{
+    if(input === targetReading || (targetRomaji && input === targetRomaji)){
+      isCorrect = true;
+    }
+  }
 
   if (isCorrect) {
     state.score.correct++;
